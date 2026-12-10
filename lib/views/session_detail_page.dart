@@ -104,6 +104,10 @@ class SessionDetailPage extends StatelessWidget {
                   label: 'Arena',
                   value: session.arenaName!,
                 ),
+              if (session.coachNames.isNotEmpty)
+                _DetailRow(icon: Icons.person_outline, label: 'Coaches', value: session.coachNames.join(', ')),
+              if (session.courtNames.isNotEmpty)
+                _DetailRow(icon: Icons.sports_tennis, label: 'Courts', value: session.courtNames.join(', ')),
               _DetailRow(
                 icon: Icons.people_outline,
                 label: 'Players',

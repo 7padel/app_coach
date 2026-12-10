@@ -42,6 +42,8 @@ class SessionPlayer {
 }
 
 class CoachingSessionModel {
+  final List<String> coachNames;
+  final List<String> courtNames;
   final String id;
   final String coachingId;
   final String sessionDate;
@@ -55,6 +57,8 @@ class CoachingSessionModel {
   final List<SessionPlayer> registeredPlayers;
 
   CoachingSessionModel({
+    this.coachNames = const [],
+    this.courtNames = const [],
     required this.id,
     required this.coachingId,
     required this.sessionDate,
@@ -70,11 +74,13 @@ class CoachingSessionModel {
 
   factory CoachingSessionModel.fromJson(Map<String, dynamic> json) =>
       CoachingSessionModel(
+        coachNames: (json['assigned_coaches'] as List? ?? []).map((c) => '${c['full_name'] ?? ''}${c['is_lead'] == true ? ' (lead)' : ''}').where((n) => n.isNotEmpty).toList(),
+        courtNames: (json['assigned_courts'] as List? ?? []).map((c) => (c['court_name'] ?? '').toString()).where((n) => n.isNotEmpty).toList(),
         id: json['id'] ?? '',
         coachingId: json['coaching_id'] ?? '',
         sessionDate: json['session_date'] ?? '',
-        startTime: (json['start_time'] ?? '').toString().substring(0, 5),
-        endTime: (json['end_time'] ?? '').toString().substring(0, 5),
+        startTime: (json['start_time'] ?? '').toString().split(':').take(2).join(':'),
+        endTime: (json['end_time'] ?? '').toString().split(':').take(2).join(':'),
         status: json['status'] ?? 'scheduled',
         registeredCount: json['registered_count'] ?? 0,
         arenaName: json['arena_name'],
