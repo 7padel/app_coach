@@ -163,7 +163,7 @@ class ApiService {
   // ─── Sessions ──────────────────────────────────────────────────────────────
 
   Future<Map<String, dynamic>> getSessions(BuildContext? context,
-      {String? date, String? status, int page = 1}) {
+      {String? date, String? status, String? period, int page = 1}) {
     return _get(
       'coaches/me/sessions',
       (json) => json['data'] as Map<String, dynamic>,
@@ -173,6 +173,7 @@ class ApiService {
         'limit': 20,
         if (date != null) 'date': date,
         if (status != null) 'status': status,
+        if (period != null) 'period': period,
       },
     );
   }
@@ -180,7 +181,7 @@ class ApiService {
   // ─── Private Bookings ──────────────────────────────────────────────────────
 
   Future<Map<String, dynamic>> getPrivateBookings(BuildContext? context,
-      {String? status, int page = 1}) {
+      {String? status, String? period, int page = 1}) {
     return _get(
       'coaches/me/private-bookings',
       (json) => json['data'] as Map<String, dynamic>,
@@ -189,6 +190,7 @@ class ApiService {
         'page': page,
         'limit': 20,
         if (status != null) 'status': status,
+        if (period != null) 'period': period,
       },
     );
   }

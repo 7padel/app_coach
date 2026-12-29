@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import '../core/constants/app_colors.dart';
 import '../core/services/api_service.dart';
 import '../core/utils/date_utils.dart';
+import '../core/utils/paged_list.dart';
 import '../models/coaching_session_model.dart';
 import '../widgets/booking_history_tile.dart';
+import '../widgets/load_more_button.dart';
 import 'coach_booking_detail_page.dart';
+import 'session_detail_page.dart';
 
 class BookingHistoryPage extends StatefulWidget {
   const BookingHistoryPage({super.key});
@@ -15,28 +18,41 @@ class BookingHistoryPage extends StatefulWidget {
 
 class _BookingHistoryPageState extends State<BookingHistoryPage> {
   int _selectedTab = 0; // 0 = Upcoming, 1 = Past
-  bool _loading = true;
 
-  List<CoachingSessionModel> _sessions = [];
-  List<Map<String, dynamic>> _privateBookings = [];
+  // One pair of lists per tab, so each tab pages through its own history.
+  late final _sessions = [_sessionList('upcoming'), _sessionList('past')];
+  late final _privateBookings = [_privateList('upcoming'), _privateList('past')];
+
+  PagedList<CoachingSessionModel> _sessionList(String period) => PagedList(
+        fetch: (page) => ApiService().getSessions(null, page: page, period: period),
+        parse: CoachingSessionModel.listFrom,
+        onChange: _changed,
+      );
+
+  PagedList<Map<String, dynamic>> _privateList(String period) => PagedList(
+        fetch: (page) => ApiService().getPrivateBookings(null, page: page, period: period),
+        parse: (data) => List<Map<String, dynamic>>.from(data['private_bookings'] ?? data['bookings'] ?? []),
+        onChange: _changed,
+      );
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadAll();
+    // After the first frame, because loading marks the page dirty straight away.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
   }
 
-  Future<void> _loadAll() async {
-    setState(() => _loading = true);
-    try {
-      final sessionsData = await ApiService().getSessions(context, page: 1);
-      final privateData = await ApiService().getPrivateBookings(context);
-      _sessions = (sessionsData['sessions'] as List<dynamic>? ?? [])
-          .map((e) => CoachingSessionModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-      _privateBookings = List<Map<String, dynamic>>.from(privateData['private_bookings'] ?? privateData['bookings'] ?? []);
-    } catch (_) { /* silently fail */ }
-    finally { if (mounted) setState(() => _loading = false); }
+  Future<void> _refresh() =>
+      Future.wait([_sessions[_selectedTab].refresh(), _privateBookings[_selectedTab].refresh()]);
+
+  void _selectTab(int tab) {
+    setState(() => _selectedTab = tab);
+    if (!_sessions[tab].loaded && !_sessions[tab].loading) _sessions[tab].refresh();
+    if (!_privateBookings[tab].loaded && !_privateBookings[tab].loading) _privateBookings[tab].refresh();
   }
 
   Color _statusColor(String status) {
@@ -51,7 +67,7 @@ class _BookingHistoryPageState extends State<BookingHistoryPage> {
   // Split items into upcoming/past
   List<Map<String, dynamic>> _filterPrivate(bool upcoming) {
     final now = DateTime.now();
-    final filtered = _privateBookings.where((b) {
+    final filtered = _privateBookings[_selectedTab].items.where((b) {
       final dateStr = b['session_date'] ?? b['booking_date'] ?? '';
       final endTimeStr = (b['end_time'] ?? '23:59').toString();
       final d = DateTime.tryParse(dateStr);
@@ -72,7 +88,7 @@ class _BookingHistoryPageState extends State<BookingHistoryPage> {
   }
 
   List<CoachingSessionModel> _filterSessions(bool upcoming) {
-    final filtered = _sessions.where((s) => upcoming ? !s.isPast : s.isPast).toList();
+    final filtered = _sessions[_selectedTab].items.where((s) => upcoming ? !s.isPast : s.isPast).toList();
     filtered.sort((a, b) {
       final da = DateTime.tryParse(a.sessionDate) ?? DateTime(2000);
       final db = DateTime.tryParse(b.sessionDate) ?? DateTime(2000);
@@ -114,17 +130,15 @@ class _BookingHistoryPageState extends State<BookingHistoryPage> {
               decoration: BoxDecoration(color: const Color(0xFFDCEAC8), borderRadius: BorderRadius.circular(40)),
               padding: const EdgeInsets.all(4),
               child: Row(children: [
-                _TabBtn(label: 'Upcoming', selected: _selectedTab == 0, onTap: () => setState(() => _selectedTab = 0)),
-                _TabBtn(label: 'Past', selected: _selectedTab == 1, onTap: () => setState(() => _selectedTab = 1)),
+                _TabBtn(label: 'Upcoming', selected: _selectedTab == 0, onTap: () => _selectTab(0)),
+                _TabBtn(label: 'Past', selected: _selectedTab == 1, onTap: () => _selectTab(1)),
               ]),
             ),
           ),
           const SizedBox(height: 16),
 
           Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator())
-                : RefreshIndicator(onRefresh: _loadAll, child: _buildList()),
+            child: RefreshIndicator(onRefresh: _refresh, child: _buildList()),
           ),
         ],
       ),
@@ -135,39 +149,46 @@ class _BookingHistoryPageState extends State<BookingHistoryPage> {
     final isUpcoming = _selectedTab == 0;
     final privateBks = _filterPrivate(isUpcoming);
     final groupSessions = _filterSessions(isUpcoming);
+    final sessionPages = _sessions[_selectedTab];
+    final privatePages = _privateBookings[_selectedTab];
+    final isEmpty = privateBks.isEmpty && groupSessions.isEmpty;
 
-    if (privateBks.isEmpty && groupSessions.isEmpty) {
-      return Center(
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.calendar_today_outlined, size: 80, color: Colors.grey.shade300),
-          const SizedBox(height: 20),
-          Text(isUpcoming ? 'No Upcoming Bookings' : 'No Past Bookings', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 8),
-          Text('Your booking history will appear here.', style: TextStyle(fontSize: 14, color: Colors.grey.shade500)),
-        ]),
-      );
+    if (isEmpty && (sessionPages.loading || privatePages.loading)) {
+      return const Center(child: CircularProgressIndicator());
     }
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 16),
       children: [
+        if (isEmpty) ...[
+          const SizedBox(height: 64),
+          Icon(Icons.calendar_today_outlined, size: 80, color: Colors.grey.shade300),
+          const SizedBox(height: 20),
+          Text(isUpcoming ? 'No Upcoming Bookings' : 'No Past Bookings', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text('Your booking history will appear here.', textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: Colors.grey.shade500)),
+        ],
+
         // Private bookings section
-        if (privateBks.isNotEmpty) ...[
+        if (privateBks.isNotEmpty || privatePages.hasMore) ...[
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text('Private Booking', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1D3916))),
           ),
           ...privateBks.map((b) => _buildPrivateCard(b)),
+          if (privatePages.hasMore) LoadMoreButton(loading: privatePages.loading, onTap: privatePages.loadMore),
           const SizedBox(height: 16),
         ],
 
         // Group coaching section
-        if (groupSessions.isNotEmpty) ...[
+        if (groupSessions.isNotEmpty || sessionPages.hasMore) ...[
           const Padding(
             padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text('Group Coaching', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF1D3916))),
           ),
           ...groupSessions.map((s) => _buildSessionCard(s)),
+          if (sessionPages.hasMore) LoadMoreButton(loading: sessionPages.loading, onTap: sessionPages.loadMore),
         ],
       ],
     );
@@ -217,17 +238,7 @@ class _BookingHistoryPageState extends State<BookingHistoryPage> {
     final statusLabel = status.isNotEmpty ? status[0].toUpperCase() + status.substring(1) : status;
 
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachBookingDetailPage(
-        playerName: session.coaching?.title ?? 'Session',
-        date: session.sessionDate,
-        timeRange: '${session.startTime} - ${session.endTime}',
-        arenaName: session.arenaName ?? session.coaching?.title ?? '',
-        arenaAddress: session.displayAddress ?? '',
-        status: status,
-        price: session.coaching?.pricePerPerson?.toStringAsFixed(0) ?? '0',
-        type: 'Group Coaching',
-        playerImages: session.registeredPlayers.map((p) => p.documentUrl ?? '').toList(),
-      ))),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetailPage(session: session))),
       child: BookingHistoryTile(
         bookingId: '',
         matchType: 'Group Coaching',

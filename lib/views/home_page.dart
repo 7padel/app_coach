@@ -6,7 +6,9 @@ import '../models/coaching_session_model.dart';
 // private_booking_model import removed — using CoachBookingDetailPage
 import '../viewmodels/home_view_model.dart';
 import 'coach_booking_detail_page.dart';
+import 'session_detail_page.dart';
 import '../widgets/booking_history_tile.dart';
+import '../widgets/load_more_button.dart';
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
@@ -110,23 +112,22 @@ class _GroupCoachingTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (vm.isLoading && vm.sessions.isEmpty) {
+    final list = vm.groupSessions;
+    if (list.loading && list.items.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (vm.sessions.isEmpty) return _emptyState('No Group Sessions', 'Your coaching sessions will appear here.');
 
     final today = vm.todaySessions;
     final upcoming = vm.upcomingSessions;
 
-    if (today.isEmpty && upcoming.isEmpty) {
-      return _emptyState('No Upcoming Sessions', 'Your upcoming coaching sessions will appear here.');
-    }
-
     return RefreshIndicator(
       onRefresh: () => vm.refresh(context),
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
+          if (today.isEmpty && upcoming.isEmpty)
+            _emptyState('No Upcoming Sessions', 'Your upcoming coaching sessions will appear here.'),
           if (today.isNotEmpty) ...[
             _SectionHeader(title: "Today's Sessions", count: today.length),
             const SizedBox(height: 8),
@@ -138,15 +139,7 @@ class _GroupCoachingTab extends StatelessWidget {
             const SizedBox(height: 8),
             ...upcoming.map((s) => _SessionCard(session: s, isToday: false)),
           ],
-          if (vm.hasMore)
-            Center(
-              child: TextButton(
-                onPressed: () => vm.loadMore(context),
-                child: vm.isLoading
-                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Load more'),
-              ),
-            ),
+          if (list.hasMore) LoadMoreButton(loading: list.loading, onTap: list.loadMore),
         ],
       ),
     );
@@ -160,13 +153,14 @@ class _PrivateBookingTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (vm.privateLoading && vm.privateBookings.isEmpty) {
+    final list = vm.privateBookings;
+    if (list.loading && list.items.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
     // Filter to upcoming only — check both date AND end time
     final now = DateTime.now();
-    final upcoming = vm.privateBookings.where((b) {
+    final upcoming = list.items.where((b) {
       final dateStr = b['session_date'] ?? b['booking_date'] ?? '';
       final endTimeStr = (b['end_time'] ?? '23:59').toString();
       final d = DateTime.tryParse(dateStr);
@@ -179,17 +173,17 @@ class _PrivateBookingTab extends StatelessWidget {
       return endDateTime.isAfter(now);
     }).toList();
 
-    if (upcoming.isEmpty) return _emptyState('No Upcoming Private Bookings', 'Your private coaching bookings will appear here.');
-
     return RefreshIndicator(
       onRefresh: () => vm.refresh(context),
-      child: ListView.builder(
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
-        itemCount: upcoming.length,
-        itemBuilder: (context, index) {
-          final b = upcoming[index];
-          return _PrivateBookingCard(booking: b);
-        },
+        children: [
+          if (upcoming.isEmpty)
+            _emptyState('No Upcoming Private Bookings', 'Your private coaching bookings will appear here.'),
+          ...upcoming.map((b) => _PrivateBookingCard(booking: b)),
+          if (list.hasMore) LoadMoreButton(loading: list.loading, onTap: list.loadMore),
+        ],
       ),
     );
   }
@@ -197,9 +191,9 @@ class _PrivateBookingTab extends StatelessWidget {
 
 // ─── Shared Widgets ──────────────────────────────────────────────────────────
 Widget _emptyState(String title, String subtitle) {
-  return Center(
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 48),
     child: Column(
-      mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Image.asset('images/empty_calendar.png', width: 180, height: 180,
           errorBuilder: (_, __, ___) => Icon(Icons.calendar_today_outlined, size: 80, color: Colors.grey.shade300)),
@@ -253,17 +247,7 @@ class _SessionCard extends StatelessWidget {
     final statusLabel = status.isNotEmpty ? status[0].toUpperCase() + status.substring(1) : status;
 
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CoachBookingDetailPage(
-        playerName: session.coaching?.title ?? 'Session',
-        date: session.sessionDate,
-        timeRange: '${session.startTime} - ${session.endTime}',
-        arenaName: session.arenaName ?? '',
-        arenaAddress: session.displayAddress ?? '',
-        status: status,
-        price: session.coaching?.pricePerPerson?.toStringAsFixed(0) ?? '0',
-        type: 'Group Coaching',
-        playerImages: session.registeredPlayers.map((p) => p.documentUrl ?? '').toList(),
-      ))),
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SessionDetailPage(session: session))),
       child: BookingHistoryTile(
         bookingId: '',
         matchType: 'Group Coaching',

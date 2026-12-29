@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../core/constants/app_colors.dart';
 import '../core/utils/date_utils.dart';
 import '../models/coaching_session_model.dart';
@@ -104,6 +105,18 @@ class SessionDetailPage extends StatelessWidget {
                   label: 'Arena',
                   value: session.arenaName!,
                 ),
+              if (session.displayAddress?.isNotEmpty ?? false)
+                InkWell(
+                  onTap: () => launchUrl(
+                    Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(session.displayAddress!)}'),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                  child: _DetailRow(
+                    icon: Icons.navigation_outlined,
+                    label: 'Directions',
+                    value: session.displayAddress!,
+                  ),
+                ),
               if (session.coachNames.isNotEmpty)
                 _DetailRow(icon: Icons.person_outline, label: 'Coaches', value: session.coachNames.join(', ')),
               if (session.courtNames.isNotEmpty)
@@ -114,6 +127,12 @@ class SessionDetailPage extends StatelessWidget {
                 value:
                     '${session.registeredPlayers.isNotEmpty ? session.registeredPlayers.length : session.registeredCount} / ${session.coaching?.maxPlayers ?? '–'} registered',
               ),
+              if (session.coaching?.pricePerPerson != null)
+                _DetailRow(
+                  icon: Icons.currency_rupee,
+                  label: 'Price per player',
+                  value: '₹${session.coaching!.pricePerPerson!.toStringAsFixed(session.coaching!.pricePerPerson! % 1 == 0 ? 0 : 2)}',
+                ),
             ]),
             if (session.registeredPlayers.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -183,11 +202,13 @@ class _PlayersCard extends StatelessWidget {
               children: [
                 Icon(Icons.people, size: 16, color: AppColors.primary),
                 const SizedBox(width: 8),
-                Text('Registered Players',
-                    style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF1A1A1A))),
+                Flexible(
+                  child: Text('Registered Players',
+                      style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF1A1A1A))),
+                ),
                 const SizedBox(width: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -219,6 +240,9 @@ class _PlayersCard extends StatelessWidget {
                     CircleAvatar(
                       radius: 16,
                       backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+                      foregroundImage: (p.documentUrl?.isNotEmpty ?? false)
+                          ? NetworkImage(p.documentUrl!)
+                          : null,
                       child: Text(
                         (p.name?.isNotEmpty == true) ? p.name![0].toUpperCase() : '?',
                         style: TextStyle(
@@ -229,20 +253,11 @@ class _PlayersCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(p.name ?? 'Player',
-                              style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w500,
-                                  color: Color(0xFF1A1A1A))),
-                          if (p.phone != null)
-                            Text(p.phone!,
-                                style: const TextStyle(
-                                    fontSize: 11, color: Colors.black45)),
-                        ],
-                      ),
+                      child: Text(p.name ?? 'Player',
+                          style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF1A1A1A))),
                     ),
                   ],
                 ),
@@ -279,15 +294,21 @@ class _DetailRow extends StatelessWidget {
           const SizedBox(width: 12),
           Text(label,
               style: const TextStyle(fontSize: 13, color: Colors.black54)),
-          const Spacer(),
-          valueWidget ??
-              Text(
-                value ?? '–',
-                style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF1A1A1A)),
-              ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: valueWidget ??
+                  Text(
+                    value ?? '–',
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF1A1A1A)),
+                  ),
+            ),
+          ),
         ],
       ),
     );

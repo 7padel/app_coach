@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/base/base_view_model.dart';
+import '../core/utils/paged_list.dart';
 import '../models/coach_profile_model.dart';
 import '../models/coaching_session_model.dart';
 
@@ -12,83 +13,41 @@ class HomeViewModel extends BaseViewModel {
   void setTab(int tab, BuildContext context) {
     _selectedTab = tab;
     notifyListeners();
-    if (tab == 0 && _sessions.isEmpty) loadSessions(context);
-    if (tab == 1 && _privateBookings.isEmpty) loadPrivateBookings(context);
+    if (tab == 0 && !groupSessions.loaded && !groupSessions.loading) loadSessions(context);
+    if (tab == 1 && !privateBookings.loaded && !privateBookings.loading) privateBookings.refresh();
   }
 
-  // Group Coaching Sessions
-  List<CoachingSessionModel> _sessions = [];
-  List<CoachingSessionModel> get sessions => _sessions;
+  // Both lists ask the server for upcoming items only, so past ones cannot fill the first page.
+  late final PagedList<CoachingSessionModel> groupSessions = PagedList(
+    fetch: (page) => apiService.getSessions(null, page: page, period: 'upcoming'),
+    parse: CoachingSessionModel.listFrom,
+    onChange: notifyListeners,
+  );
+
+  late final PagedList<Map<String, dynamic>> privateBookings = PagedList(
+    fetch: (page) => apiService.getPrivateBookings(null, page: page, period: 'upcoming'),
+    parse: (data) => List<Map<String, dynamic>>.from(data['private_bookings'] ?? data['bookings'] ?? []),
+    onChange: notifyListeners,
+  );
 
   List<CoachingSessionModel> get todaySessions =>
-      _sessions.where((s) => s.isToday).toList();
+      groupSessions.items.where((s) => s.isToday).toList();
 
   List<CoachingSessionModel> get upcomingSessions =>
-      _sessions.where((s) => !s.isToday && !s.isPast).toList();
+      groupSessions.items.where((s) => !s.isToday && !s.isPast).toList();
 
-  int _currentPage = 1;
-  int _totalPages = 1;
-  bool get hasMore => _currentPage < _totalPages;
-
-  // Private Bookings
-  List<Map<String, dynamic>> _privateBookings = [];
-  List<Map<String, dynamic>> get privateBookings => _privateBookings;
-  bool _privateLoading = false;
-  bool get privateLoading => _privateLoading;
-
-  Future<void> loadSessions(BuildContext context, {bool refresh = false}) async {
-    if (refresh) {
-      _currentPage = 1;
-      _sessions = [];
+  Future<void> loadSessions(BuildContext context) async {
+    final sessions = groupSessions.refresh();
+    // Load profile name for header
+    if (profile == null) {
+      try {
+        profile = CoachProfileModel.fromJson(await apiService.getMe(context));
+        notifyListeners();
+      } catch (_) { /* non-critical */ }
     }
-    if (isLoading) return;
-    setLoading(true);
-    try {
-      // Load profile name for header
-      if (profile == null) {
-        try {
-          final profileData = await apiService.getMe(context);
-          profile = CoachProfileModel.fromJson(profileData);
-        } catch (_) { /* non-critical */ }
-      }
-      final data = await apiService.getSessions(context, page: _currentPage);
-      final list = (data['sessions'] as List<dynamic>? ?? [])
-          .map((e) => CoachingSessionModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-      _sessions = refresh ? list : [..._sessions, ...list];
-      _totalPages = data['total_pages'] ?? 1;
-    } catch (_) {
-      // error shown by ApiService
-    } finally {
-      setLoading(false);
-    }
+    await sessions;
   }
 
-  Future<void> loadMore(BuildContext context) async {
-    if (!hasMore || isLoading) return;
-    _currentPage++;
-    await loadSessions(context);
-  }
-
-  Future<void> loadPrivateBookings(BuildContext context) async {
-    _privateLoading = true;
-    notifyListeners();
-    try {
-      final data = await apiService.getPrivateBookings(context);
-      _privateBookings = List<Map<String, dynamic>>.from(data['private_bookings'] ?? data['bookings'] ?? []);
-    } catch (_) {
-      // error shown by ApiService
-    } finally {
-      _privateLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> refresh(BuildContext context) async {
-    if (_selectedTab == 0) {
-      await loadSessions(context, refresh: true);
-    } else {
-      await loadPrivateBookings(context);
-    }
-  }
+  Future<void> refresh(BuildContext context) =>
+      _selectedTab == 0 ? loadSessions(context) : privateBookings.refresh();
 }

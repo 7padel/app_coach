@@ -93,6 +93,11 @@ class CoachingSessionModel {
             .toList(),
       );
 
+  static List<CoachingSessionModel> listFrom(Map<String, dynamic> data) =>
+      (data['sessions'] as List? ?? [])
+          .map((e) => CoachingSessionModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+
   bool get isToday {
     final today = DateTime.now();
     final parts = sessionDate.split('-');
