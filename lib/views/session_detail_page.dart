@@ -259,6 +259,20 @@ class _PlayersCard extends StatelessWidget {
                               fontWeight: FontWeight.w500,
                               color: Color(0xFF1A1A1A))),
                     ),
+                    if (p.isMakeup)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text('Makeup',
+                            style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary)),
+                      ),
                   ],
                 ),
               );

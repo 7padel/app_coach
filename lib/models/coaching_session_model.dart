@@ -30,14 +30,22 @@ class SessionPlayer {
   final String? name;
   final String? phone;
   final String? documentUrl;
+  final bool isMakeup;
 
-  SessionPlayer({required this.playerId, this.name, this.phone, this.documentUrl});
+  SessionPlayer({
+    required this.playerId,
+    this.name,
+    this.phone,
+    this.documentUrl,
+    this.isMakeup = false,
+  });
 
   factory SessionPlayer.fromJson(Map<String, dynamic> json) => SessionPlayer(
         playerId: json['player_id'] ?? '',
         name: json['name'],
         phone: json['phone'],
         documentUrl: json['document_url'],
+        isMakeup: json['is_makeup'] == true,
       );
 }
 

@@ -18,4 +18,15 @@ void main() {
     expect(session.startTime, '');
     expect(CoachingSessionModel.fromJson({}).coachNames, isEmpty);
   });
+
+  test('a makeup player is marked and has no phone number', () {
+    final players = CoachingSessionModel.fromJson({
+      'registered_players': [
+        {'player_id': 'a', 'name': 'Anu', 'phone': '1'},
+        {'player_id': 'b', 'name': 'Sam', 'is_makeup': true},
+      ],
+    }).registeredPlayers;
+    expect(players.map((p) => p.isMakeup), [false, true]);
+    expect(players.last.phone, isNull);
+  });
 }
